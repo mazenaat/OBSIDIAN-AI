@@ -24,14 +24,19 @@ export default {
     try { body = await request.json(); }
     catch { return json({ error: "Invalid JSON body." }, 400); }
 
-    if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 24) {
-      return json({ error: "messages must contain between 1 and 24 items." }, 400);
+    if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 18) {
+      return json({ error: "messages must contain between 1 and 18 items." }, 400);
     }
     const messages = [];
+    let totalCharacters = 0;
     for (const item of body.messages) {
       if (!item || !["system", "user", "assistant"].includes(item.role) ||
-          typeof item.content !== "string" || item.content.length > 12000) {
+          typeof item.content !== "string" || item.content.length > 10000) {
         return json({ error: "Invalid message format or message too long." }, 400);
+      }
+      totalCharacters += item.content.length;
+      if (totalCharacters > 48000) {
+        return json({ error: "Conversation context is too large. Shorten the conversation and try again." }, 413);
       }
       messages.push({ role: item.role, content: item.content });
     }
