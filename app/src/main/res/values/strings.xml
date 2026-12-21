@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OBSIDIAN AI</string>
+    <string name="accessibility_description">Allows OBSIDIAN AI to interpret the visible interface and perform actions only when you request them.</string>
+</resources>
