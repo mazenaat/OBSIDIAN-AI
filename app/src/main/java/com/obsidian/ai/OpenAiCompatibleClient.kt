@@ -121,7 +121,7 @@ class OpenAiBackendClient(
                 }
                 val text = json?.optString("text").orEmpty().trim()
                 if (text.isBlank()) AiEngineResult.Failure("The AI backend returned an empty answer.")
-                else AiEngineResult.Success(AiReply(text, id, json.optString("model", "OpenAI")))
+                else AiEngineResult.Success(AiReply(text, id, json?.optString("model")?.takeIf { it.isNotBlank() } ?: "OpenAI"))
             }
         } catch (e: Exception) {
             AiEngineResult.Failure(e.message?.take(200) ?: "Could not reach the private AI backend.", true)
