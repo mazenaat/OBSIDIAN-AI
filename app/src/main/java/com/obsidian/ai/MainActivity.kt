@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
     private var voiceCallback: ((String) -> Unit)? = null
+
     private val microphonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -42,25 +43,56 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private val speechRecognition = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != RESULT_OK) {
+            voiceCallback?.invoke("Speech input was cancelled.")
+            return@registerForActivityResult
+        }
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        voiceCallback?.invoke(spoken?.takeIf { it.isNotBlank() } ?: "No speech was recognized. Try again.")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         textToSpeech = TextToSpeech(this) { result ->
             ttsReady = result == TextToSpeech.SUCCESS
-            if (ttsReady) textToSpeech?.language = Locale.getDefault()
+            if (ttsReady) {
+                val preferredLocale = Locale.getDefault()
+                val languageResult = textToSpeech?.setLanguage(preferredLocale)
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    textToSpeech?.setLanguage(Locale.US)
+                }
+            }
         }
+
         setContent {
             ObsidianHome(
                 onListen = { callback -> startVoiceRecognition(callback) },
                 onRun = { command ->
-                    LocalCommandRouter.execute(this, command).message.also { speak(it) }
-                }
+                    LocalCommandRouter.execute(this, command).let { result ->
+                        speak(result.message)
+                        result.message
+                    }
+                },
+                onSpeak = { message -> speak(message) }
             )
         }
     }
 
     private fun speak(message: String) {
         if (ttsReady && message.isNotBlank()) {
-            textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "obsidian-response")
+            textToSpeech?.speak(
+                message,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "obsidian-response"
+            )
         }
     }
 
@@ -68,6 +100,8 @@ class MainActivity : ComponentActivity() {
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
+        ttsReady = false
+        voiceCallback = null
         super.onDestroy()
     }
 
@@ -90,36 +124,34 @@ class MainActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to OBSIDIAN AI")
         }
         try {
-            startActivityForResult(intent, 702)
+            speechRecognition.launch(intent)
         } catch (_: Exception) {
             callback("Could not open the speech recognition interface.")
         }
-    }
-
-    @Deprecated("Deprecated by Android, retained for compatibility with ACTION_RECOGNIZE_SPEECH")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 702) return
-        val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        voiceCallback?.invoke(spoken ?: "No speech was recognized. Try again.")
     }
 }
 
 @Composable
 private fun ObsidianHome(
     onListen: ((String) -> Unit) -> Unit,
-    onRun: (String) -> String
+    onRun: (String) -> String,
+    onSpeak: (String) -> Unit
 ) {
     var prompt by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Offline command starter ready.") }
+    var status by remember { mutableStateOf("Offline command engine ready.") }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Obsidian, surface = Panel, primary = Gold,
-        onBackground = Color(0xFFF4F0E7), onSurface = Color(0xFFF4F0E7)
+        background = Obsidian,
+        surface = Panel,
+        primary = Gold,
+        onBackground = Color(0xFFF4F0E7),
+        onSurface = Color(0xFFF4F0E7)
     )) {
         Surface(Modifier.fillMaxSize(), color = Obsidian) {
             Column(
-                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                Modifier.fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 22.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -130,9 +162,10 @@ private fun ObsidianHome(
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.size(8.dp).background(Gold, CircleShape))
                     Spacer(Modifier.width(7.dp))
-                    Text("OFFLINE", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                    Text("HYBRID READY", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
                 }
-                Spacer(Modifier.height(52.dp))
+
+                Spacer(Modifier.height(44.dp))
                 Box(Modifier.size(116.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
                     Text("O", color = Gold, fontSize = 58.sp, fontWeight = FontWeight.Light)
                 }
@@ -140,6 +173,7 @@ private fun ObsidianHome(
                 Text("How can I help?", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(9.dp))
                 Text(status, color = Muted, fontSize = 12.sp)
+
                 Spacer(Modifier.weight(1f))
                 OutlinedTextField(
                     value = prompt,
@@ -148,12 +182,15 @@ private fun ObsidianHome(
                     placeholder = { Text("Type a command…", color = Muted) },
                     shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Gold, unfocusedBorderColor = Color(0xFF343640),
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Gold,
+                        unfocusedBorderColor = Color(0xFF343640),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
                         cursorColor = Gold
                     ),
                     minLines = 2
                 )
+
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
@@ -161,13 +198,14 @@ private fun ObsidianHome(
                             onListen { heard ->
                                 prompt = heard
                                 status = heard
-                                speak(heard)
+                                onSpeak(heard)
                             }
                         },
                         modifier = Modifier.weight(1f).height(52.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
                     ) { Text("MICROPHONE") }
+
                     Button(
                         onClick = { status = onRun(prompt) },
                         modifier = Modifier.weight(1f).height(52.dp),
@@ -175,8 +213,13 @@ private fun ObsidianHome(
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Obsidian)
                     ) { Text("RUN COMMAND", fontWeight = FontWeight.Bold, fontSize = 11.sp) }
                 }
-                Spacer(Modifier.height(16.dp))
-                Text("Current offline commands: Settings • Wi-Fi • Bluetooth", color = Muted, fontSize = 10.sp)
+
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "OFFLINE: Settings • Wi-Fi • Bluetooth • Sound • Accessibility • selected apps",
+                    color = Muted,
+                    fontSize = 9.sp
+                )
             }
         }
     }
