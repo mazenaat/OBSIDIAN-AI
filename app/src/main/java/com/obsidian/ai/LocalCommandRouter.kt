@@ -31,6 +31,43 @@ object LocalCommandRouter {
             .replace(Regex("\\s+"), " ")
         if (text.isBlank()) return Result("Please enter a command.", false)
 
+        if (text.startsWith("remember that ") || text.startsWith("remember ") ||
+            text.startsWith("تذكر أن ") || text.startsWith("تذكر ")
+        ) {
+            val entry = when {
+                text.startsWith("remember that ") -> command.trim().substringAfter("remember that ", "")
+                text.startsWith("remember ") -> command.trim().substringAfter("remember ", "")
+                text.startsWith("تذكر أن ") -> command.trim().substringAfter("تذكر أن ", "")
+                else -> command.trim().substringAfter("تذكر ", "")
+            }.trim()
+            return if (LocalMemoryStore.remember(context, entry)) {
+                Result("Saved privately on this device.", true)
+            } else {
+                Result("I could not save that memory. Please try again.", false)
+            }
+        }
+
+        if (text in listOf("what do you remember", "show memory", "my memory", "ماذا تتذكر", "اعرض الذاكرة", "ذاكرتي")) {
+            val entries = LocalMemoryStore.all(context)
+            return if (entries.isEmpty()) {
+                Result("Your on-device memory is empty.", true)
+            } else {
+                Result("On-device memory:\\n" + entries.joinToString("\\n• ", prefix = "• "), true)
+            }
+        }
+
+        if (text in listOf("forget memory", "clear memory", "امسح الذاكرة", "احذف الذاكرة")) {
+            return Result("This will erase all saved memories on this device. To confirm, type: confirm forget memory", false)
+        }
+
+        if (text in listOf("confirm forget memory", "تأكيد حذف الذاكرة")) {
+            return if (LocalMemoryStore.clear(context)) {
+                Result("All saved memories on this device have been erased.", true)
+            } else {
+                Result("Memory could not be cleared. Try again.", false)
+            }
+        }
+
         val action = when (text) {
             "settings", "open settings", "افتح الإعدادات", "الإعدادات" ->
                 Settings.ACTION_SETTINGS
@@ -103,7 +140,7 @@ object LocalCommandRouter {
         }
 
         return Result(
-            "I could not match that command offline. Try Settings, Wi-Fi, Bluetooth, Sound settings, Accessibility settings, Back, Home, Notifications, Quick Settings, WhatsApp, YouTube, Chrome, Gmail, Maps, Play Store, or Calculator.",
+            "I could not match that command offline. Try Settings, Wi-Fi, Bluetooth, Sound settings, Accessibility settings, Back, Home, Notifications, Quick Settings, app names, or memory commands such as “remember that…”, “show memory”, and “forget memory”.",
             false
         )
     }
