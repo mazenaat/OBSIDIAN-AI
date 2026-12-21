@@ -36,7 +36,7 @@ object LocalCommandRouter {
         ) {
             val entry = command.trim()
                 .replaceFirst(
-                    Regex("^(remember that|remember|تذكر أن|تذكر)\\\\s+", RegexOption.IGNORE_CASE),
+                    Regex("^(remember that|remember|تذكر أن|تذكر)\\s+", RegexOption.IGNORE_CASE),
                     ""
                 )
                 .trim()
