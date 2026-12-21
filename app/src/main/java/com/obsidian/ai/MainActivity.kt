@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,8 @@ private val Gold = Color(0xFFD6B56D)
 private val Muted = Color(0xFF9A9BA2)
 
 class MainActivity : ComponentActivity() {
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
     private var voiceCallback: ((String) -> Unit)? = null
     private val microphonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -41,12 +44,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        textToSpeech = TextToSpeech(this) { result ->
+            ttsReady = result == TextToSpeech.SUCCESS
+            if (ttsReady) textToSpeech?.language = Locale.getDefault()
+        }
         setContent {
             ObsidianHome(
                 onListen = { callback -> startVoiceRecognition(callback) },
-                onRun = { command -> LocalCommandRouter.execute(this, command).message }
+                onRun = { command ->
+                    LocalCommandRouter.execute(this, command).message.also { speak(it) }
+                }
             )
         }
+    }
+
+    private fun speak(message: String) {
+        if (ttsReady && message.isNotBlank()) {
+            textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "obsidian-response")
+        }
+    }
+
+    override fun onDestroy() {
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
+        super.onDestroy()
     }
 
     private fun startVoiceRecognition(callback: (String) -> Unit) {
@@ -139,6 +161,7 @@ private fun ObsidianHome(
                             onListen { heard ->
                                 prompt = heard
                                 status = heard
+                                speak(heard)
                             }
                         },
                         modifier = Modifier.weight(1f).height(52.dp),
