@@ -216,7 +216,7 @@ private fun ObsidianHome(
 
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "OFFLINE: Settings • Wi-Fi • Bluetooth • Sound • Accessibility • selected apps",
+                    "OFFLINE: navigation • selected apps • private memory",
                     color = Muted,
                     fontSize = 9.sp
                 )
