@@ -5,37 +5,79 @@ import android.content.Intent
 import android.provider.Settings
 
 /**
- * Conservative offline command interpreter.
- * Only explicitly recognized, reversible navigation commands are handled.
+ * Small, deterministic offline command router.
+ * It only performs reversible navigation actions explicitly requested by the user.
  */
 object LocalCommandRouter {
     data class Result(val message: String, val completed: Boolean)
 
+    private data class AppTarget(
+        val packages: List<String>,
+        val names: List<String>
+    )
+
+    private val appTargets = listOf(
+        AppTarget(listOf("com.whatsapp"), listOf("whatsapp", "واتساب", "واتس اب")),
+        AppTarget(listOf("com.google.android.youtube"), listOf("youtube", "يوتيوب")),
+        AppTarget(listOf("com.android.chrome"), listOf("chrome", "كروم", "متصفح كروم")),
+        AppTarget(listOf("com.google.android.gm"), listOf("gmail", "جيميل", "البريد")),
+        AppTarget(listOf("com.google.android.apps.maps"), listOf("maps", "google maps", "خرائط", "خرائط جوجل")),
+        AppTarget(listOf("com.android.vending"), listOf("play store", "google play", "متجر بلاي", "بلاي ستور")),
+        AppTarget(listOf("com.google.android.calculator"), listOf("calculator", "الحاسبة", "آلة حاسبة"))
+    )
+
     fun execute(context: Context, command: String): Result {
         val text = command.trim().lowercase()
+            .replace(Regex("\\s+"), " ")
         if (text.isBlank()) return Result("Please enter a command.", false)
 
-        val settingsAction = when {
-            text in listOf("settings", "open settings", "افتح الإعدادات", "الإعدادات") ->
+        val action = when (text) {
+            "settings", "open settings", "افتح الإعدادات", "الإعدادات" ->
                 Settings.ACTION_SETTINGS
-            text.contains("wifi") || text.contains("واي فاي") ->
+            "wifi", "wi-fi", "open wifi", "open wi-fi", "افتح الواي فاي", "افتح إعدادات الواي فاي" ->
                 Settings.ACTION_WIFI_SETTINGS
-            text.contains("bluetooth") || text.contains("بلوتوث") ->
+            "bluetooth", "open bluetooth", "افتح البلوتوث", "افتح إعدادات البلوتوث" ->
                 Settings.ACTION_BLUETOOTH_SETTINGS
+            "sound settings", "open sound settings", "إعدادات الصوت", "افتح إعدادات الصوت" ->
+                Settings.ACTION_SOUND_SETTINGS
+            "accessibility settings", "open accessibility settings", "إعدادات إمكانية الوصول", "افتح إمكانية الوصول" ->
+                Settings.ACTION_ACCESSIBILITY_SETTINGS
             else -> null
         }
 
-        if (settingsAction != null) {
+        if (action != null) {
             return try {
-                context.startActivity(Intent(settingsAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 Result("Opening the requested settings page.", true)
             } catch (_: Exception) {
                 Result("This settings page is unavailable on this device.", false)
             }
         }
 
+        val requestedApp = appTargets.firstOrNull { target ->
+            target.names.any { name ->
+                text == name || text == "open $name" || text == "افتح $name" ||
+                    text == "شغل $name" || text == "تشغيل $name"
+            }
+        }
+
+        if (requestedApp != null) {
+            for (packageName in requestedApp.packages) {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+                if (launchIntent != null) {
+                    return try {
+                        context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        Result("Opening the requested app.", true)
+                    } catch (_: Exception) {
+                        Result("Android could not open that app.", false)
+                    }
+                }
+            }
+            return Result("That app is not installed or does not expose a launch screen.", false)
+        }
+
         return Result(
-            "This request needs the full assistant engine. The current offline starter only supports opening Android Settings, Wi-Fi, and Bluetooth settings.",
+            "I could not match that command offline. Try Settings, Wi-Fi, Bluetooth, Sound settings, Accessibility settings, WhatsApp, YouTube, Chrome, Gmail, Maps, Play Store, or Calculator.",
             false
         )
     }
