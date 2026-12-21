@@ -1,8 +1,14 @@
 package com.obsidian.ai
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 private val Obsidian = Color(0xFF090A0D)
 private val Panel = Color(0xFF17191F)
@@ -22,16 +29,67 @@ private val Gold = Color(0xFFD6B56D)
 private val Muted = Color(0xFF9A9BA2)
 
 class MainActivity : ComponentActivity() {
+    private var voiceCallback: ((String) -> Unit)? = null
+    private val microphonePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        voiceCallback?.invoke(
+            if (granted) "Microphone permission granted. Tap the microphone again to speak."
+            else "Microphone permission was not granted."
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ObsidianHome() }
+        setContent {
+            ObsidianHome(
+                onListen = { callback -> startVoiceRecognition(callback) },
+                onRun = { command -> LocalCommandRouter.execute(this, command).message }
+            )
+        }
+    }
+
+    private fun startVoiceRecognition(callback: (String) -> Unit) {
+        voiceCallback = callback
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            callback("Speech recognition service is not available on this device.")
+            return
+        }
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to OBSIDIAN AI")
+        }
+        try {
+            startActivityForResult(intent, 702)
+        } catch (_: Exception) {
+            callback("Could not open the speech recognition interface.")
+        }
+    }
+
+    @Deprecated("Deprecated by Android, retained for compatibility with ACTION_RECOGNIZE_SPEECH")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 702) return
+        val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        voiceCallback?.invoke(spoken ?: "No speech was recognized. Try again.")
     }
 }
 
 @Composable
-private fun ObsidianHome() {
+private fun ObsidianHome(
+    onListen: ((String) -> Unit) -> Unit,
+    onRun: (String) -> String
+) {
     var prompt by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Ready when you are.") }
+    var status by remember { mutableStateOf("Offline command starter ready.") }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Obsidian, surface = Panel, primary = Gold,
@@ -50,25 +108,22 @@ private fun ObsidianHome() {
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.size(8.dp).background(Gold, CircleShape))
                     Spacer(Modifier.width(7.dp))
-                    Text("HYBRID", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                    Text("OFFLINE", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
                 }
-                Spacer(Modifier.height(58.dp))
-                Box(
-                    Modifier.size(116.dp).background(Panel, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
+                Spacer(Modifier.height(52.dp))
+                Box(Modifier.size(116.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
                     Text("O", color = Gold, fontSize = 58.sp, fontWeight = FontWeight.Light)
                 }
-                Spacer(Modifier.height(25.dp))
+                Spacer(Modifier.height(24.dp))
                 Text("How can I help?", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(9.dp))
-                Text(status, color = Muted, fontSize = 13.sp)
+                Text(status, color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Give OBSIDIAN a task…", color = Muted) },
+                    placeholder = { Text("Type a command…", color = Muted) },
                     shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Gold, unfocusedBorderColor = Color(0xFF343640),
@@ -77,20 +132,28 @@ private fun ObsidianHome() {
                     ),
                     minLines = 2
                 )
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = {
-                        status = if (prompt.isBlank()) "Type a task first." else
-                            "Task received. Execution engine is the next build stage."
-                    },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Obsidian)
-                ) {
-                    Text("START TASK", fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            onListen { heard ->
+                                prompt = heard
+                                status = heard
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
+                    ) { Text("MICROPHONE") }
+                    Button(
+                        onClick = { status = onRun(prompt) },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Obsidian)
+                    ) { Text("RUN COMMAND", fontWeight = FontWeight.Bold, fontSize = 11.sp) }
                 }
-                Spacer(Modifier.height(18.dp))
-                Text("ON-DEVICE CONTROL  •  USER IN CONTROL", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.height(16.dp))
+                Text("Current offline commands: Settings • Wi-Fi • Bluetooth", color = Muted, fontSize = 10.sp)
             }
         }
     }
