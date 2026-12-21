@@ -54,6 +54,32 @@ object LocalCommandRouter {
             }
         }
 
+        val globalAction = when (text) {
+            "back", "go back", "رجوع", "ارجع" ->
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+            "home", "go home", "الشاشة الرئيسية", "افتح الرئيسية" ->
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+            "notifications", "open notifications", "الإشعارات", "افتح الإشعارات" ->
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+            "quick settings", "open quick settings", "الإعدادات السريعة" ->
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+            else -> null
+        }
+
+        if (globalAction != null) {
+            if (!AccessibilityCommandBridge.isEnabled()) {
+                return Result(
+                    "Enable OBSIDIAN AI in Android Settings > Accessibility, then try again.",
+                    false
+                )
+            }
+            return if (AccessibilityCommandBridge.perform(globalAction)) {
+                Result("Navigation action completed.", true)
+            } else {
+                Result("Android did not allow that navigation action.", false)
+            }
+        }
+
         val requestedApp = appTargets.firstOrNull { target ->
             target.names.any { name ->
                 text == name || text == "open $name" || text == "افتح $name" ||
@@ -77,7 +103,7 @@ object LocalCommandRouter {
         }
 
         return Result(
-            "I could not match that command offline. Try Settings, Wi-Fi, Bluetooth, Sound settings, Accessibility settings, WhatsApp, YouTube, Chrome, Gmail, Maps, Play Store, or Calculator.",
+            "I could not match that command offline. Try Settings, Wi-Fi, Bluetooth, Sound settings, Accessibility settings, Back, Home, Notifications, Quick Settings, WhatsApp, YouTube, Chrome, Gmail, Maps, Play Store, or Calculator.",
             false
         )
     }
