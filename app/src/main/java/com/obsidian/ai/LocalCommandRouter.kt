@@ -52,7 +52,7 @@ object LocalCommandRouter {
             return if (entries.isEmpty()) {
                 Result("Your on-device memory is empty.", true)
             } else {
-                Result("On-device memory:\\n" + entries.joinToString("\\n• ", prefix = "• "), true)
+                Result("On-device memory:\n" + entries.joinToString("\n• ", prefix = "• "), true)
             }
         }
 
