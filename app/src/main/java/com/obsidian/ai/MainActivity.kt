@@ -162,7 +162,7 @@ private fun ObsidianHome(
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.size(8.dp).background(Gold, CircleShape))
                     Spacer(Modifier.width(7.dp))
-                    Text("HYBRID READY", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                    Text("ON-DEVICE", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
                 }
 
                 Spacer(Modifier.height(44.dp))
