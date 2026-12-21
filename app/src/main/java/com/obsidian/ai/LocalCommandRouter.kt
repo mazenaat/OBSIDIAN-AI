@@ -34,12 +34,12 @@ object LocalCommandRouter {
         if (text.startsWith("remember that ") || text.startsWith("remember ") ||
             text.startsWith("تذكر أن ") || text.startsWith("تذكر ")
         ) {
-            val entry = when {
-                text.startsWith("remember that ") -> command.trim().substringAfter("remember that ", "")
-                text.startsWith("remember ") -> command.trim().substringAfter("remember ", "")
-                text.startsWith("تذكر أن ") -> command.trim().substringAfter("تذكر أن ", "")
-                else -> command.trim().substringAfter("تذكر ", "")
-            }.trim()
+            val entry = command.trim()
+                .replaceFirst(
+                    Regex("^(remember that|remember|تذكر أن|تذكر)\\\\s+", RegexOption.IGNORE_CASE),
+                    ""
+                )
+                .trim()
             return if (LocalMemoryStore.remember(context, entry)) {
                 Result("Saved privately on this device.", true)
             } else {
